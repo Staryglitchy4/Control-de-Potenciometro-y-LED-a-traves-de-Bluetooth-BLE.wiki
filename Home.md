@@ -92,6 +92,7 @@ Controlar el encendido y apagado del LED mediante comandos seriales (S para ence
 * Ánodo (lado largo) del LED a un pin digital del ESP32, con una resistencia de 220Ω para proteger el LED (opcional).
 
 <img src="https://github.com/user-attachments/assets/4baa4c40-1c84-4e2a-a96d-1a6f3b5ccdcf" width=60% height=60%>
+
 _Ignorar el potenciómetro de la imagen_
 
 1. Definición del Pin del LED
@@ -137,6 +138,7 @@ else if (command == 'N') {
 
 <img src="https://github.com/user-attachments/assets/32f9bec2-dbd8-42c0-9914-b6a9f49b86d5" width=49% height=49%>
 <img src="https://github.com/user-attachments/assets/89f524e4-680d-4574-9c48-9d6b6a5492b4" width=49% height=49%>
+
 _Ignorar el potenciómetro de las imágenes_
 
 ## Objetivo 3: Transmisión de Datos del Potenciómetro vía BLE  y Objetivo 4: Control del LED a través de Bluetooth BLE (POT_BTXIAO.ino)
@@ -221,3 +223,78 @@ pAdvertising->start();
 ```
 Inicia la publicidad BLE para que el dispositivo sea visible a las aplicaciones BLE como nRF Connect.
 
+<img src="https://github.com/user-attachments/assets/e3bddccd-5196-4f26-a4e3-ecfab95d5876" width=25% height=25%>
+<img src="https://github.com/user-attachments/assets/0a7bd39d-7ff8-403a-914b-d1a50dcb2c61" width=25% height=25%>
+
+<img src="https://github.com/user-attachments/assets/993d4449-3053-4195-b1b6-db166f2d10e1" width=60% height=60%>
+
+## Objetivo 5: Monitoreo y Control Automático del LED mediante BLE (ControlXIAO.ino)
+Configurar el ESP32 para monitorear el voltaje del potenciómetro y controlar el estado del LED de manera automática. Cuando el voltaje excede 2.1V, el LED se enciende automáticamente y se notifica a la aplicación BLE en tiempo real.
+
+### Configuración:
+* Monitorización Automática: Configura el ESP32 para leer el voltaje del potenciómetro y activar el LED si supera el umbral de 2.1V.
+* UUIDs BLE: Utiliza un UUID para el valor del potenciómetro y otro para el estado del LED, permitiendo que ambos valores se monitoreen desde nRF Connect.
+
+<img src="https://github.com/user-attachments/assets/7a758b75-ee0e-437c-bfda-8dcf45c23442" width=25% height=25%>
+
+1. Definir el Pin del Potenciómetro y del LED
+Se utiliza el pin A0 para el potenciómetro y D6 para el LED.
+```
+const int potPin = A0;
+const int ledPin = 6;
+```
+
+2. Definir el Umbral para el LED
+El umbral se establece en 2.1V, que define el punto en el cual el LED se encenderá.
+```
+const float THRESHOLD_VOLTAGE = 2.1;
+```
+
+3. Iniciar el Servidor BLE y las Características
+Se configura el servidor BLE y se definen las características para el potenciómetro y el LED.
+```
+BLEDevice::init("ESP32-TILICO");
+pService = pServer->createService(SERVICE_UUID);
+pPotCharacteristic = pService->createCharacteristic(POT_CHARACTERISTIC_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+pLedCharacteristic = pService->createCharacteristic(LED_CHARACTERISTIC_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+```
+
+4. Leer y Escalar el Valor del Potenciómetro
+Se lee el valor del potenciómetro con analogRead() y se convierte de 0-4095 a voltios (0-3.3V).
+```
+int potValue = analogRead(potPin);
+float scaledValue = map(potValue, 0, 4095, 0, 3300) / 1000.0;
+```
+
+5. Notificar el Valor del Potenciómetro
+El valor se convierte a una cadena y se envía como notificación a través de BLE.
+```
+char potValueStr[8];
+dtostrf(scaledValue, 4, 2, potValueStr);
+pPotCharacteristic->setValue(potValueStr);
+pPotCharacteristic->notify();
+```
+
+6. Función updateLedState para el LED
+Esta función actualiza el estado del LED (encendido/apagado) y notifica el cambio a los dispositivos conectados.
+```
+void updateLedState(bool state) {
+  ledState = state;
+  digitalWrite(ledPin, state ? HIGH : LOW);
+  String ledStateStr = state ? "ON" : "OFF";
+  pLedCharacteristic->setValue(ledStateStr.c_str());
+  pLedCharacteristic->notify();
+}
+```
+
+7. Verificar el Umbral del Voltaje y Actualizar el Estado del LED
+Si el voltaje supera el umbral, el LED se enciende y se notifica; si no, el LED se apaga.
+```
+if (scaledValue > THRESHOLD_VOLTAGE && !ledState) {
+  updateLedState(true);
+} else if (scaledValue <= THRESHOLD_VOLTAGE && ledState) {
+  updateLedState(false);
+}
+```
+
+https://github.com/user-attachments/assets/c9b658c2-872c-423c-bcea-f3c72a43ba6c
